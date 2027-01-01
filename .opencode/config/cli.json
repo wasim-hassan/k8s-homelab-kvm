@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "theme": {
+    "name": "system"
+  },
+  "mouse": true,
+  "animations": true,
+  "debug": {
+    "timing": true
+  },
+  "tabs": {
+    "mode": "off"
+  },
+  "session": {
+    "sidebar": "hide",
+    "scrollbar": false
+  },
+  "prompt": {
+    "paste": "full"
+  },
+  "keybinds": {
+    "agent.cycle": "tab",
+    "agent.cycle.reverse": "none",
+    "messages.copy": "<leader>y,ctrl+shift+c",
+    "session.compact": "<leader>c"
+  }
+}
