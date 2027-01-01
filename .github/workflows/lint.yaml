@@ -37,4 +37,4 @@ jobs:
         run: shellcheck --severity=warning --exclude=SC1091 scripts/*.sh
 
       - name: markdownlint
-        run: npx --yes markdownlint-cli2@0.23.3 "docs/**/*.md" "*.md" "AGENTS.md"
+        run: npx --yes markdownlint-cli2@0.23.3 "docs/**/*.md" "*.md"

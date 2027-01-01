@@ -29,4 +29,4 @@ paste relevant output here
 
 - [ ] Committed with a scoped message (`docs:`, `fix:`, ...)
 - [ ] No secrets, tokens or kubeconfigs included
-- [ ] Follows the conventions in `AGENTS.md`
+- [ ] Follows the conventions in `README.md` and `docs/`
