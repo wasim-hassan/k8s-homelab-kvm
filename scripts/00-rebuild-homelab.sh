@@ -264,18 +264,39 @@ phase_host() {
 }
 
 vm_stop() {
-    local name="$1"
-    if [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "running" ]]; then
-        virsh shutdown "$name" >/dev/null 2>&1 || true
-        local i
-        for i in $(seq 1 90); do
+    local name="$1" timeout="${2:-90}" force="${3:-0}"
+    if [[ "$(virsh domstate "$name" 2>/dev/null || true)" != "running" ]]; then
+        return 0
+    fi
+    virsh shutdown "$name" >/dev/null 2>&1 || true
+    local i
+    for i in $(seq 1 "$timeout"); do
+        [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "shut off" ]] && return 0
+        sleep 1
+    done
+    if (( force )); then
+        warn "$name ignored graceful shutdown after ${timeout}s — forcing power off (fresh/unconfigured VM)"
+        virsh destroy "$name" >/dev/null 2>&1 || true
+        for i in $(seq 1 30); do
             [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "shut off" ]] && return 0
             sleep 1
         done
-        warn "$name did not shut down in 90s"
-        return 1
     fi
-    return 0
+    return 1
+}
+
+vm_stop_for_reboot() {
+    local name="$1" i
+    if vm_stop "$name" 30 0; then
+        return 0
+    fi
+    step "$name ignored ACPI shutdown — trying SSH poweroff"
+    ssh -o BatchMode=yes -o ConnectTimeout=5 "$name" 'sudo -n poweroff' >/dev/null 2>&1 || true
+    for i in $(seq 1 60); do
+        [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "shut off" ]] && return 0
+        sleep 1
+    done
+    return 1
 }
 
 patch_guest_netplan_mac() {
@@ -314,6 +335,67 @@ wait_vm_ip() {
     done
     virsh net-dhcp-leases k8s >&2 || true
     fail "$name did not get reserved IP $want (last seen: '${ip:-none}')"
+}
+
+BOOT_IP=""
+
+wait_first_boot() {
+    local name="$1" i ip="" key="$LOCAL_DIR/ssh/k8s-homelab-kvm"
+    for i in $(seq 1 60); do
+        ip=$(virsh domifaddr "$name" --source lease 2>/dev/null | awk '/ipv4/ {print $4}' | head -1 | cut -d/ -f1)
+        [[ -n "$ip" ]] && break
+        sleep 1
+    done
+    if [[ -z "$ip" ]]; then
+        # Fallback: let vm-creator's ARP path catch it
+        for i in $(seq 1 30); do
+            ip=$(virsh domifaddr "$name" --source arp 2>/dev/null | awk '/ipv4/ {print $4}' | head -1 | cut -d/ -f1)
+            [[ -n "$ip" ]] && break
+            sleep 1
+        done
+    fi
+    [[ -n "$ip" ]] || { warn "$name never got a DHCP lease on first boot"; return 1; }
+    ok "$name booted with temporary IP $ip — waiting for cloud-init and SSH"
+    ssh-keygen -R "$ip" >/dev/null 2>&1 || true
+    for i in $(seq 1 120); do
+        if ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
+               -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "ratlab@$ip" \
+               'timeout 240 cloud-init status --wait >/dev/null 2>&1 || true; cloud-init status 2>/dev/null | grep -qE "status: (done|degraded)" && systemctl is-active --quiet ssh' >/dev/null 2>&1; then
+            ok "$name cloud-init finished and sshd is active"
+            BOOT_IP="$ip"
+            return 0
+        fi
+        sleep 2
+    done
+    warn "$name cloud-init/sshd did not become ready on first boot"
+    return 1
+}
+
+stop_fresh_vm() {
+    local name="$1" ip="$2" i key="$LOCAL_DIR/ssh/k8s-homelab-kvm"
+    if [[ -n "$ip" ]]; then
+        ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "ratlab@$ip" \
+            'sudo -n poweroff' >/dev/null 2>&1 || true
+    fi
+    for i in $(seq 1 60); do
+        [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "shut off" ]] && return 0
+        sleep 1
+    done
+    warn "$name did not power off after completed first boot — forcing off"
+    virsh destroy "$name" >/dev/null 2>&1 || true
+    for i in $(seq 1 30); do
+        [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "shut off" ]] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+recreate_vm_clean() {
+    local name="$1"
+    virsh destroy "$name" >/dev/null 2>&1 || true
+    virsh undefine "$name" >/dev/null 2>&1 || true
+    rm -f "$LOCAL_DIR/vms/${name}.qcow2" "$LOCAL_DIR/vms/${name}-seed.iso"
 }
 
 pin_vm_mac() {
@@ -377,28 +459,64 @@ wait_ssh() {
         fi
         sleep 2
     done
-    fail "SSH to $name ($ip) did not become ready"
+    return 1
 }
 
 phase_vms() {
     phase "VMs (network k8s, pinned MACs)"
-    if dry "create $VM_NAMES via vm run ubuntu, pin MACs/netplan, wait for IPs .11/.12"; then return; fi
+    if dry "create $VM_NAMES via vm run ubuntu, wait for first-boot cloud-init, pin MACs/netplan, wait for IPs .11/.12"; then return; fi
 
-    local i name ram mac ip
+    local i name ram mac ip current_mac existed booted
     for i in "${!VM_NAMES[@]}"; do
         name="${VM_NAMES[$i]}"; ram="${VM_RAMS[$i]}"
         mac="${VM_MACS[$i]}"; ip="${VM_IPS[$i]}"
-        create_vm "$name" "$ram" "$mac" "$ip"
-        vm_stop "$name" || fail "could not stop $name for MAC pinning"
-        pin_vm_mac "$name" "$mac"
-        virsh start "$name" >/dev/null
-        ok "started $name"
+        existed=0
+        virsh dominfo "$name" >/dev/null 2>&1 && existed=1
+
+        if (( existed == 0 )); then
+            booted=0
+            local attempt
+            for attempt in 1 2; do
+                create_vm "$name" "$ram" "$mac" "$ip"
+                if wait_first_boot "$name"; then
+                    booted=1
+                    break
+                fi
+                warn "first boot for $name failed — cleaning up and recreating (attempt $attempt/2)"
+                recreate_vm_clean "$name"
+            done
+            (( booted == 1 )) || fail "could not complete first boot for $name"
+            stop_fresh_vm "$name" "$BOOT_IP" || fail "could not stop freshly booted $name"
+            pin_vm_mac "$name" "$mac"
+            virsh start "$name" >/dev/null
+            ok "started $name with pinned MAC"
+        else
+            ok "VM $name already exists"
+            current_mac=$(virsh dumpxml "$name" 2>/dev/null | grep -oP "mac address='\K[^']+" | head -1 || true)
+            if [[ "$current_mac" != "$mac" ]]; then
+                if [[ "$(virsh domstate "$name" 2>/dev/null || true)" == "running" ]]; then
+                    vm_stop "$name" 10 1 || fail "could not stop $name for MAC pinning"
+                fi
+                pin_vm_mac "$name" "$mac"
+            else
+                ok "$name MAC already pinned ($mac)"
+            fi
+            if [[ "$(virsh domstate "$name" 2>/dev/null || true)" != "running" ]]; then
+                virsh start "$name" >/dev/null
+                ok "started $name"
+            else
+                ok "$name already running"
+            fi
+        fi
     done
+
     for i in "${!VM_NAMES[@]}"; do
         wait_vm_ip "${VM_NAMES[$i]}" "${VM_IPS[$i]}"
     done
     for i in "${!VM_NAMES[@]}"; do
-        wait_ssh "${VM_NAMES[$i]}" "${VM_IPS[$i]}"
+        if ! wait_ssh "${VM_NAMES[$i]}" "${VM_IPS[$i]}"; then
+            fail "SSH to ${VM_NAMES[$i]} did not become ready — if this is a failed leftover VM, run: vm destroy ${VM_NAMES[$i]} and rerun this script"
+        fi
     done
 }
 
@@ -406,7 +524,7 @@ reboot_nodes() {
     step "rebooting both nodes to activate the prepared kernel"
     local name
     for name in k8s-worker-01 k8s-cp-01; do
-        vm_stop "$name" || true
+        vm_stop_for_reboot "$name" || fail "could not stop $name for reboot"
     done
     virsh start k8s-cp-01 >/dev/null
     sleep 5
