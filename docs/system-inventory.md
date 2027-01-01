@@ -61,7 +61,7 @@ socket-activated and exits after ~120 s idle — this is normal, and the next
 `virtnwfilterd`) are `enabled` but `inactive` because they too are
 socket-activated.
 
-**Images cached at:** `~/Documents/kvm-iso/cloudinit-vms/`
+**Images cached at:** `.local/vms/` (symlinked from `~/Documents/kvm-iso/cloudinit-vms/`)
 
 - `ubuntu-24.04-server-cloudimg-amd64.img` (597 MB, refreshed 2026-09-26)
 - `AlmaLinux-9-GenericCloud-latest.x86_64.qcow2` (562 MB)
@@ -76,7 +76,7 @@ not modify that repo.
 
 | Item | Value |
 |---|---|
-| Key | `~/.ssh/k8s-homelab-kvm` (ed25519, unencrypted) |
+| Key | `.local/ssh/k8s-homelab-kvm` (ed25519, unencrypted) |
 | Fingerprint | `SHA256:EDOpAhf7IgLKXDb32RYkU+ggEQ+r73Km/HTQudiT29Q` |
 | Perms | private `600`, public `644`, `~/.ssh` `700` |
 | Host config | `~/.ssh/config` block `Host k8s-cp-01 k8s-worker-01 k8s-worker-02` |
@@ -155,8 +155,8 @@ See [ADR-0002](adr/0002-implicit-cpu-model.md).
 | Server flags | `--node-name`, `--node-ip`, `--write-kubeconfig-mode 644`, `--disable traefik` |
 | Pod CIDR | `10.42.0.0/16` (cp `10.42.0.x`, worker `10.42.1.x`) |
 | Service CIDR | `10.43.0.0/16` (CoreDNS at `10.43.0.10`, API ClusterIP `10.43.0.1`) |
-| kubeconfig | `~/.kube/config` on the host, mode `600`, server `https://192.168.123.11:6443` |
-| Binary cache | `~/.cache/k3s-homelab/k3s-v1.37.1+k3s1` (host, checksum-verified) |
+| kubeconfig | `.local/kube/config` on the host, mode `600`, server `https://192.168.123.11:6443` |
+| Binary cache | `.local/cache/k3s-homelab/k3s-v1.37.1+k3s1` (host, checksum-verified) |
 
 **Both nodes verified `Ready`.** Core add-ons running: `coredns`,
 `local-path-provisioner`, `metrics-server`, and the `gateway-api-crd` Helm job
@@ -222,7 +222,7 @@ ciphertext is committed ([`../.sops.yaml`](../.sops.yaml)).
 | Item | Value |
 |---|---|
 | age recipient (public) | `age1za7r9mcftlnw5dgs2w7je46apenkftkm65navsqxdfst0pwtpe3sale4vh` |
-| age key (private) | `~/.config/sops/age/keys.txt` (mode `600`, **never** committed) |
+| age key (private) | `.local/sops/age/keys.txt` (mode `600`, **never** committed) |
 | Workspace access | `~/.config/sops` → `/home/dev/.config/sops` (bind mount) |
 | Config | [`../.sops.yaml`](../.sops.yaml) — encrypts `data`/`stringData` of `*.sops.yaml` |
 | In-cluster key | Secret `sops-age` in `flux-system` (key `age.agekey`) — created at bootstrap |
@@ -414,7 +414,7 @@ v1.16.4, `k9s` v0.51.0, `yq` v4.54.1, `nvim` v0.12.6, `flux` v2.9.6,
   (`wasim-hassan/k8s-homelab-kvm`) on 2026-10-14.
 - `virsh autostart` still `disable` for both VMs (they do not start with the host).
 - Host trash is **empty** (0 B) as of 2026-10-12.
-- `~/.cache/k3s-homelab/k3s-v1.37.1+k3s1` (78 MiB, verified) is **retained** — it
+- `.local/cache/k3s-homelab/k3s-v1.37.1+k3s1` (78 MiB, verified) is **retained** — it
   is bind-mounted read-only into the workspace.
 - The **Flux Web UI** was added 2026-10-15 by migrating Flux to the Flux Operator
   (a Phase 3 evolution) — see [runbook 07](runbooks/07-flux-webui.md) and
@@ -457,7 +457,7 @@ Verified 2026-10-15. See [ADR-0007](adr/0007-security-hardening.md) and [runbook
 | `default`, `kube-public`, `kube-node-lease` | — | — | No workloads / system-managed |
 | `kube-system` | — | — | System-managed (k3s) |
 
-**Secrets hygiene:** `trivy fs --scanners secret .` → **0 secrets**. Only SOPS ciphertext tracked (`apps/podinfo/secret.sops.yaml`, `infrastructure/monitoring/secret.sops.yaml`); `.sops.yaml` holds only the public age recipient; private key at `~/.config/sops/age/keys.txt` (never committed); `.gitignore` covers `.env`, `*.agekey`, `keys.txt`, `tfstate`, `AGENTS.local.md`.
+**Secrets hygiene:** `trivy fs --scanners secret .` → **0 secrets**. Only SOPS ciphertext tracked (`apps/podinfo/secret.sops.yaml`, `infrastructure/monitoring/secret.sops.yaml`); `.sops.yaml` holds only the public age recipient; private key at `.local/sops/age/keys.txt` (never committed); `.gitignore` covers `.env`, `*.agekey`, `keys.txt`, `tfstate`, `AGENTS.local.md`.
 
 **NetworkPolicies (added 2026-11-08, Phase 9).** Default-deny ingress with
 explicit allow lists. Enforced by k3s's built-in NetworkPolicy controller on the
@@ -529,7 +529,7 @@ backup API.
 | Datastore snapshot | Online `sqlite3 .backup` of `state.db`, `PRAGMA integrity_check` = `ok`, gzipped |
 | Server identity | `k3s-server-state.tar.gz` — `token`, `node-token`, `tls/`, `cred/`; the token is **required** to decrypt the datastore |
 | PV data | tar of `/var/lib/rancher/k3s/storage` per node (live Prometheus TSDB; tar exit 1 tolerated) |
-| Location | `~/backups/k8s-homelab/<UTC timestamp>/` (host, outside the cluster) |
+| Location | `.local/backups/k8s-homelab/<UTC timestamp>/` (host, outside the cluster) |
 | Retention | 7 copies (override with `--keep N`) |
 | Schedule | systemd user timer `systemd/user/k8s-homelab-backup.timer` (daily 03:30, persistent) |
 | Age key | only with `--with-age-key`; **must** also be stored offline |
