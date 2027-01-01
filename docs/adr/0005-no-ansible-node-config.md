@@ -70,7 +70,8 @@ host-config layer rather than adding a tool for it.
 **Neutral**
 
 - `ansible/` was never tracked and has been removed; node config stays scripted.
-- `terraform/` keeps only `libvirt-k8s-net.xml` for reference.
+- `libvirt/` (renamed from `terraform/` on 2026-10-25) keeps only `k8s-net.xml`
+  for reference.
 
 ## Revisit when
 

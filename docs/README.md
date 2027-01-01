@@ -6,8 +6,10 @@ up, start with [runbook 03](runbooks/03-session-lifecycle.md).
 
 All planned phases (0 through 8) are complete: k3s, the operator workspace, k9s,
 GitOps with Flux and SOPS, observability, security hardening, the Trivy Operator,
-the Flux Web UI, and the CI/CD pipeline with image automation. The
-[roadmap](roadmap.md) tracks what is deferred.
+the Flux Web UI, and the CI/CD pipeline with image automation. Post-phase
+hardening added **NetworkPolicies** and namespace quotas (runbook 10) and a
+**backup/restore/upgrade** path (runbook 11). The [roadmap](roadmap.md) tracks
+what is deferred.
 
 ## Runbooks
 
@@ -24,6 +26,9 @@ Step-by-step procedures, meant to be followed in order.
 | 07 | [Flux Web UI](runbooks/07-flux-webui.md) | Move Flux to the Flux Operator, Status UI at `flux.local` |
 | 08 | [Security hardening](runbooks/08-security-hardening.md) | Trivy, PSS, RBAC, secrets hygiene, Trivy Operator |
 | 09 | [CI/CD and image automation](runbooks/09-ci-cd-image-automation.md) | GitHub Actions → GHCR, then Flux updates the tag |
+| 10 | [NetworkPolicies](runbooks/10-network-policies.md) | Default-deny ingress, allow lists, enforcement checks |
+| 11 | [Backups, restore, upgrades](runbooks/11-backup-restore-upgrade.md) | Datastore/PV backups, restore paths, k3s and chart upgrades |
+| 12 | [Migrate to a new host](runbooks/12-migrate-host.md) | Bundle export/import, VM rebuild, datastore restore |
 
 ## Architecture decision records
 
@@ -40,6 +45,8 @@ One short record per non-trivial decision.
 | 0007 | [Security hardening](adr/0007-security-hardening.md) |
 | 0008 | [Continuous scanning with the Trivy Operator](adr/0008-trivy-operator.md) |
 | 0009 | [CI/CD and Flux image automation](adr/0009-ci-cd-image-automation.md) |
+| 0010 | [NetworkPolicies without changing the CNI](adr/0010-network-policies.md) |
+| 0011 | [Backup and restore strategy](adr/0011-backup-restore.md) |
 
 ## Reference
 
@@ -54,9 +61,9 @@ One short record per non-trivial decision.
 
 | Path | What it is |
 |---|---|
-| [`../scripts/`](../scripts) | Preflight and provisioning scripts (`preflight`, `10-`, `20-`, `30-`, `40-`) |
+| [`../scripts/`](../scripts) | Preflight, provisioning and backup scripts (`preflight`, `10-`, `20-`, `30-`, `40-`, `50-`) |
 | [`../inventory/nodes.yml`](../inventory/nodes.yml) | Node addresses, roles, resources |
-| [`../terraform/`](../terraform) | libvirt network XML (Terraform itself is deferred, see ADR-0005) |
+| [`../libvirt/`](../libvirt) | libvirt network XML (Terraform itself is deferred, see ADR-0005) |
 | [`../config/k9s/`](../config/k9s) | k9s config, hotkeys, gruvbox skin |
 | [`../clusters/`](../clusters) | Flux app-of-apps entrypoint |
 | [`../infrastructure/`](../infrastructure) | Cluster controllers as Git-managed manifests |
@@ -64,6 +71,7 @@ One short record per non-trivial decision.
 | [`../images/`](../images) | Application source built by CI |
 | [`../.devcontainer/`](../.devcontainer) | The workspace `Containerfile` and `devcontainer.json` |
 | [`../.github/workflows/`](../.github/workflows) | CI (build and scan) and lint workflows |
+| [`../systemd/user/`](../systemd/user) | Daily backup timer (systemd user units) |
 
 ## Reading order
 

@@ -1,0 +1,38 @@
+# Guardrails for the ratlab-demo namespace: a ceiling on what the namespace
+# may consume, and defaults for any container that forgets to declare resources.
+# The demo app is a tiny Go binary; the numbers match its Deployment.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: namespace-quota
+  namespace: ratlab-demo
+spec:
+  hard:
+    requests.cpu: 300m
+    requests.memory: 256Mi
+    limits.cpu: "1"
+    limits.memory: 512Mi
+    pods: "5"
+    services: "3"
+    # The demo is stateless: no persistent volumes in this namespace.
+    persistentvolumeclaims: "0"
+    secrets: "10"
+    configmaps: "10"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container-defaults
+  namespace: ratlab-demo
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 100m
+        memory: 32Mi
+      defaultRequest:
+        cpu: 10m
+        memory: 16Mi
+      max:
+        cpu: 500m
+        memory: 256Mi

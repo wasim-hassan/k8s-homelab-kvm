@@ -150,6 +150,8 @@ See [ADR-0002](adr/0002-implicit-cpu-model.md).
 | Version | `v1.37.1+k3s1` (pinned) |
 | Container runtime | containerd `2.3.4-k3s1` |
 | CNI | Flannel (k3s default) |
+| NetworkPolicy | k3s built-in controller (kube-router), **enabled** — unit has no `--disable-network-policy` |
+| Datastore | SQLite (`/var/lib/rancher/k3s/server/db/state.db`, kine) — **not** embedded etcd |
 | Server flags | `--node-name`, `--node-ip`, `--write-kubeconfig-mode 644`, `--disable traefik` |
 | Pod CIDR | `10.42.0.0/16` (cp `10.42.0.x`, worker `10.42.1.x`) |
 | Service CIDR | `10.43.0.0/16` (CoreDNS at `10.43.0.10`, API ClusterIP `10.43.0.1`) |
@@ -270,7 +272,7 @@ k8s-homelab-kvm`). `preflight.sh` and `10-prepare-nodes.sh` need only
 | `default` | 192.168.122.0/24 | virbr0 | yes | libvirt built-in, unused by this cluster |
 | `k8s` | 192.168.123.0/24 | virbr1 | yes | cluster traffic |
 
-**`k8s` network definition:** [`../terraform/libvirt-k8s-net.xml`](../terraform/libvirt-k8s-net.xml)
+**`k8s` network definition:** [`../libvirt/k8s-net.xml`](../libvirt/k8s-net.xml)
 (UUID `a547ca9d-acb1-486a-9ae3-e5cf44d2b88b`)
 
 - Gateway: `192.168.123.1`
@@ -401,6 +403,10 @@ v1.16.4, `k9s` v0.51.0, `yq` v4.54.1, `nvim` v0.12.6, `flux` v2.9.6,
 | 8 | CI/CD — GitHub Actions builds `ratlab-demo` → GHCR (trivy + SBOM + provenance) ([ADR-0009](adr/0009-ci-cd-image-automation.md)) | ✅ done |
 | 8 | Flux image automation — image-reflector + image-automation controllers, ImageRepository/ImagePolicy/ImageUpdateAutomation, SOPS write key ([ADR-0009](adr/0009-ci-cd-image-automation.md)) | ✅ done |
 | 8 | `ratlab-demo` workload deployed via Flux (Deployment/Service/HTTPRoute), image tag managed by Flux | ✅ done |
+| 9 | NetworkPolicies — default-deny ingress + allow lists, k3s built-in controller ([ADR-0010](adr/0010-network-policies.md), [runbook 10](runbooks/10-network-policies.md)) | ✅ done |
+| 9 | `ResourceQuota` + `LimitRange` in `podinfo` and `ratlab-demo` | ✅ done |
+| 10 | Backups — online SQLite snapshot + PV archive + manifest, systemd timer ([ADR-0011](adr/0011-backup-restore.md), [runbook 11](runbooks/11-backup-restore-upgrade.md)) | ✅ done |
+| 10 | Restore paths (fast/clean) and k3s/chart upgrade procedure documented | ✅ done |
 
 ### Deferred / not yet done
 
@@ -415,7 +421,7 @@ v1.16.4, `k9s` v0.51.0, `yq` v4.54.1, `nvim` v0.12.6, `flux` v2.9.6,
   [ADR-0006](adr/0006-flux-operator-managed.md). Requires host `/etc/hosts`
   entries (manual, needs sudo): `192.168.123.11 flux.local`, `grafana.local`,
   `ratlab-demo.local` (and `podinfo.local` if the podinfo route is wanted).
-- **Phase 7 (Security hardening)** — done 2026-10-15: RBAC audit + least-privilege for `podinfo`, PSS applied (podinfo/envoy/flux-system `restricted`, monitoring `privileged` with documented node-exporter exception), trivy v0.75.0 pinned + checksum-verified in devcontainer, secrets hygiene audit (SOPS-only). NetworkPolicy waits on Phase 4 (Cilium). See [runbook 08](runbooks/08-security-hardening.md) and [ADR-0007](adr/0007-security-hardening.md). Phase 6 is complete — see [runbook 06](runbooks/06-observability.md).
+- **Phase 7 (Security hardening)** — done 2026-10-15: RBAC audit + least-privilege for `podinfo`, PSS applied (podinfo/envoy/flux-system `restricted`, monitoring `privileged` with documented node-exporter exception), trivy v0.75.0 pinned + checksum-verified in devcontainer, secrets hygiene audit (SOPS-only). NetworkPolicy was pending at the time and is now done via k3s's built-in controller — see [runbook 10](runbooks/10-network-policies.md) and [ADR-0010](adr/0010-network-policies.md). [runbook 08](runbooks/08-security-hardening.md), [ADR-0007](adr/0007-security-hardening.md). Phase 6 is complete — see [runbook 06](runbooks/06-observability.md).
 - **Phase 7b (Trivy Operator)** — done 2026-10-16: continuous in-cluster scanning (image/config/secret/RBAC) via the Trivy Operator, results in a Grafana dashboard; infra-assessment disabled to stay `restricted`. `flux-system` PSS labels moved from imperative to declarative (`FluxInstance.spec.commonMetadata`); `podinfo` remediated to 6.15.0 (findings triage). See [ADR-0008](adr/0008-trivy-operator.md).
 
 ---
@@ -453,7 +459,30 @@ Verified 2026-10-15. See [ADR-0007](adr/0007-security-hardening.md) and [runbook
 
 **Secrets hygiene:** `trivy fs --scanners secret .` → **0 secrets**. Only SOPS ciphertext tracked (`apps/podinfo/secret.sops.yaml`, `infrastructure/monitoring/secret.sops.yaml`); `.sops.yaml` holds only the public age recipient; private key at `~/.config/sops/age/keys.txt` (never committed); `.gitignore` covers `.env`, `*.agekey`, `keys.txt`, `tfstate`, `AGENTS.local.md`.
 
-**Not done here:** NetworkPolicy — deferred until a policy-capable CNI (Phase 4/Cilium).
+**NetworkPolicies (added 2026-11-08, Phase 9).** Default-deny ingress with
+explicit allow lists. Enforced by k3s's built-in NetworkPolicy controller on the
+default Flannel CNI — no Cilium required. See
+[ADR-0010](adr/0010-network-policies.md), [runbook 10](runbooks/10-network-policies.md).
+
+| Namespace | Default deny | Allowed ingress |
+|---|---|---|
+| `podinfo` | ✅ ingress | Envoy Gateway → 9898; `monitoring` → 9898 |
+| `ratlab-demo` | ✅ ingress | Envoy Gateway → 8080; `monitoring` → 8080 |
+| `monitoring` | ✅ ingress | intra-namespace; Envoy Gateway → Grafana 3000; node CIDR `192.168.123.0/24` (kubelet probes, apiserver webhook) |
+| `trivy-system` | ✅ ingress | `monitoring` → trivy-operator 8080 |
+| `envoy-gateway-system` | — | north/south entry point (allow-all by design) |
+| `flux-system` | — | operator-managed `flux-operator-web` policy; UI + webhooks |
+
+Egress is unrestricted in every namespace (documented trade-off in the ADR).
+Verified: public routes unchanged (`200`/`200`/`302`), **16/16** Prometheus
+targets `up`, direct pod-IP access from an unlabelled namespace refused.
+
+**Resource guardrails (Phase 9).** `ResourceQuota` (requests ≤ 300m CPU /
+256Mi, limits ≤ 1 CPU / 512Mi, 5 pods, 0 PVCs) and a `LimitRange`
+(container defaults + max) in `podinfo` and `ratlab-demo`.
+
+**Not done here:** egress policies (see ADR-0010 for the rationale and the
+follow-up path).
 
 ### Security scanning (Phase 7b — Trivy Operator)
 
@@ -481,6 +510,42 @@ cluster-wide **Critical 6 → 0**, total **897 → 701**. The remaining findings
 on upstream/system images (coredns, flux controllers, klipper-helm,
 kube-state-metrics, …) and required system RBAC objects; they are remediated by
 platform upgrades and otherwise **accepted** (see [ADR-0008](adr/0008-trivy-operator.md#findings-triage-accepted-risk)).
+
+---
+
+## Backup and recovery (Phase 10)
+
+Verified 2026-11-08. See [ADR-0011](adr/0011-backup-restore.md) and
+[runbook 11](runbooks/11-backup-restore-upgrade.md).
+
+The datastore is **SQLite**, not embedded etcd, so `k3s etcd-snapshot` does not
+apply (`etcd datastore disabled`). The backup path therefore uses SQLite's online
+backup API.
+
+| Item | Value |
+|---|---|
+| Tool | [`scripts/50-backup.sh`](../scripts/50-backup.sh), run on the host |
+| `sqlite3` | **3.45.1** on both nodes (installed by `scripts/10-prepare-nodes.sh`) |
+| Datastore snapshot | Online `sqlite3 .backup` of `state.db`, `PRAGMA integrity_check` = `ok`, gzipped |
+| Server identity | `k3s-server-state.tar.gz` — `token`, `node-token`, `tls/`, `cred/`; the token is **required** to decrypt the datastore |
+| PV data | tar of `/var/lib/rancher/k3s/storage` per node (live Prometheus TSDB; tar exit 1 tolerated) |
+| Location | `~/backups/k8s-homelab/<UTC timestamp>/` (host, outside the cluster) |
+| Retention | 7 copies (override with `--keep N`) |
+| Schedule | systemd user timer `systemd/user/k8s-homelab-backup.timer` (daily 03:30, persistent) |
+| Age key | only with `--with-age-key`; **must** also be stored offline |
+| RPO / RTO | 24 h scheduled (on-demand otherwise) / ~30 min fast-path restore |
+
+Latest verified backup (`20261210T180457Z`, `main@5aff1e1`):
+
+| File | Size |
+|---|---|
+| `k3s-state.db.gz` | 5.9 MB (from a 43 MB datastore, 4837 `kine` rows) |
+| `k3s-server-state.tar.gz` | 17 KB (`token`, `node-token`, `tls/`, `cred/`) |
+| `pvc-storage-k8s-worker-01.tar.gz` | 77 MB (Prometheus TSDB) |
+| `MANIFEST.txt` | git SHA, node versions, sha256 of each file |
+
+The backup is **host-local**: it protects against VM/cluster loss, not host
+loss. Copy it off-host for real DR.
 
 ---
 

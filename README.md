@@ -26,8 +26,12 @@ free and open source, and every decision is written down.
   pushes it to GHCR, and Flux image automation commits the new tag back into the
   repository and rolls it out. No manual `kubectl` involved.
 - **Observability and security.** Prometheus and Grafana for metrics, a Grafana
-  dashboard for vulnerability findings, Trivy for image scanning, and Pod Security
-  Standards across namespaces.
+  dashboard for vulnerability findings, Trivy for image scanning, Pod Security
+  Standards across namespaces, and default-deny NetworkPolicies with explicit
+  allow lists in the workload namespaces.
+- **A recoverable cluster.** The SOPS age key, the k3s datastore and the
+  PersistentVolume data are backed up on demand (or daily via a systemd timer),
+  with documented restore and upgrade procedures, not just a working cluster.
 - **A minimal host.** All operator tooling (kubectl, helm, flux, trivy) runs inside
   a disposable dev container, so the workstation itself stays clean.
 
@@ -69,27 +73,29 @@ south traffic enters through an Envoy Gateway.
 | Layer | Choice |
 |---|---|
 | Host | Fedora 44 Workstation · KVM/libvirt |
-| Cluster | k3s `v1.37.1+k3s1` · containerd `2.3.4-k3s1` · Flannel CNI |
+| Cluster | k3s `v1.37.1+k3s1` · containerd `2.3.4-k3s1` · Flannel CNI · k3s NetworkPolicy controller |
 | Toolchain | Devpod workspace on rootless Podman (`quay.io/fedora/fedora:44`) |
 | GitOps | Flux CD `v2.9.6`, managed by the Flux Operator (chart `0.61.0`) |
 | Secrets | SOPS + age |
 | Ingress | Envoy Gateway `v1.9.2` (Gateway API) |
 | Observability | kube-prometheus-stack `92.7.0` (Prometheus, Grafana) |
-| Security | Trivy `0.75.0` (CLI) · Trivy Operator `0.37.0` · Pod Security Standards |
+| Security | Trivy `0.75.0` (CLI) · Trivy Operator `0.37.0` · Pod Security Standards · default-deny NetworkPolicies |
+| Backups | SQLite online snapshot (`sqlite3`) + `local-path` PV archive · daily systemd timer |
 | CI/CD | GitHub Actions → GHCR, with Flux image automation |
 
 ## Repository layout
 
 | Path | What lives there |
 |---|---|
-| `scripts/` | Preflight and node provisioning (`preflight`, `10-`, `20-`, `30-`, `40-`) |
+| `scripts/` | Preflight, provisioning and backup (`preflight`, `10-`, `20-`, `30-`, `40-`, `50-`) |
 | `inventory/` | Node addresses, roles, and resources |
-| `terraform/` | libvirt network XML (Terraform itself is deferred; see ADR-0005) |
+| `libvirt/` | libvirt network XML (Terraform itself is deferred; see ADR-0005) |
 | `clusters/` | Flux app-of-apps entrypoint (`clusters/k8s-homelab/`) |
 | `infrastructure/` | Cluster controllers as Git-managed manifests |
 | `apps/` | Workloads (podinfo, ratlab-demo) with encrypted secrets |
 | `images/` | Application source built by CI (`ratlab-demo`) |
 | `config/` | k9s configuration and the gruvbox skin |
+| `systemd/` | Daily backup timer (systemd user units) |
 | `docs/` | Runbooks, ADRs, system inventory, troubleshooting log |
 | `.github/` | CI and lint workflows, templates, Dependabot |
 
@@ -114,6 +120,8 @@ Prerequisites: a Fedora host with KVM/libvirt, Podman, and Devpod installed.
 2. Enter the workspace for any cluster work: `devpod ssh k8s-homelab-kvm`.
 3. To see how the cluster is reconciled, start with
    [runbook 05](docs/runbooks/05-gitops-flux.md).
+4. Take a first backup before changing anything: `./scripts/50-backup.sh`
+   ([runbook 11](docs/runbooks/11-backup-restore-upgrade.md)).
 
 New here? Read the [documentation index](docs/README.md), then
 [`docs/system-inventory.md`](docs/system-inventory.md) for exactly what exists
@@ -122,7 +130,7 @@ right now.
 ## Documentation
 
 - [Documentation index](docs/README.md)
-- [Runbooks](docs/runbooks) — 01 through 09, in order
+- [Runbooks](docs/runbooks) — 01 through 12, in order
 - [Architecture decision records](docs/adr) — the *why* behind each choice
 - [System inventory](docs/system-inventory.md) — verified host, cluster, workspace state
 - [Roadmap](docs/roadmap.md) — phase plan and what is deferred

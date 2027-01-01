@@ -4,6 +4,8 @@ resources:
   - namespace.yaml
   - serviceaccount.yaml
   - referencegrant.yaml
+  - resourcequota.yaml
+  - networkpolicy.yaml
   - deployment.yaml
   - service.yaml
   - httproute.yaml

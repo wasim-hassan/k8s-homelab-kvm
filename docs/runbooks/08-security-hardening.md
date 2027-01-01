@@ -82,6 +82,15 @@
 - monitoring node-exporter exception: requires privileged; baseline warn/audit to surface gaps.
 - Trivy Operator (Phase 7b): infra-assessment/node-collector **disabled** (needs hostPath+root, incompatible with `restricted`) — image/config/secret/RBAC scans only. See [ADR-0008](../adr/0008-trivy-operator.md).
 - trivy 0.75.0 pinned (post malicious 0.69.4). Image/vuln/SBOM via `trivy image/fs` deferred to Phase 8.
-- Accepted deviations live in [`.trivyignore`](../../.trivyignore): `DS-0026` (no HEALTHCHECK — workspace image), `KSV-0020`/`KSV-0021` (podinfo UID/GID 100/101 — image's own non-root user), `KSV-0125` (ghcr.io registry — trusted here). Rationale in [ADR-0007](../adr/0007-security-hardening.md#accepted-deviations-trivyignore).
+- Accepted deviations live in [`.trivyignore`](../../.trivyignore): `DS-0026`
+  (no HEALTHCHECK — workspace image), `KSV-0020`/`KSV-0021` (podinfo UID/GID
+  100/101 — image's own non-root user), `KSV-0125` (ghcr.io registry — trusted
+  here), and `KSV-0039`/`KSV-0040` (namespace quotas exist in
+  `apps/*/resourcequota.yaml`; Trivy evaluates files independently and cannot
+  associate them — see [ADR-0010](../adr/0010-network-policies.md)). Rationale
+  in [ADR-0007](../adr/0007-security-hardening.md#accepted-deviations-trivyignore).
 - After acceptances `trivy config . --skip-dirs .git` reports **0 findings** (exit 0).
-- No NetworkPolicy added (deferred to Phase 4/Cilium per roadmap).
+- **NetworkPolicy:** added 2026-11-08 using k3s's built-in controller — see
+  [runbook 10](10-network-policies.md) and [ADR-0010](../adr/0010-network-policies.md).
+  The earlier note that this was "deferred to Phase 4/Cilium" was based on a
+  wrong assumption and is superseded.

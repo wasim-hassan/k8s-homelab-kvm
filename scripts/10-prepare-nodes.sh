@@ -11,6 +11,7 @@
 #   1. Update packages so kernels converge (nodes shipped on .137 / .142)
 #   2. Persist the kernel modules k3s needs (overlay, br_netfilter, nf_conntrack)
 #   3. Persist the sysctl values the kubelet / CNI require
+#   4. Ensure sqlite3 is present so 50-backup.sh can snapshot the datastore
 #
 # Idempotent: safe to re-run. Steps that are already correct are skipped.
 #
@@ -77,6 +78,21 @@ REMOTE
     else
       error "$node package upgrade failed — see output above"
     fi
+  fi
+
+  # ---- 1b. Backup tooling ----
+  # 50-backup.sh copies the SQLite datastore online with `sqlite3 .backup`.
+  # Without the CLI the control-plane state cannot be snapshotted safely.
+  if ssh_root_node "$node" <<'REMOTE'
+set -uo pipefail
+export DEBIAN_FRONTEND=noninteractive
+command -v sqlite3 >/dev/null 2>&1 && exit 0
+apt-get install -y -qq sqlite3 || exit 1
+REMOTE
+  then
+    success "$node sqlite3 present ($(ssh_node "$node" 'sqlite3 --version | cut -d" " -f1'))"
+  else
+    error "$node could not install sqlite3"
   fi
 
   # ---- 2. Kernel module persistence ----

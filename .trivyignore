@@ -22,3 +22,17 @@ KSV-0021
 # check's default trusted list is Docker Hub-centric. The image is
 # ghcr.io/stefanprodan/podinfo, pinned to 6.15.0.
 KSV-0125
+
+# KSV-0039 / KSV-0040 — "namespace has a LimitRange / ResourceQuota".
+# Both policies exist for the app namespaces (apps/podinfo/resourcequota.yaml,
+# apps/ratlab-demo/resourcequota.yaml) and are enforced in-cluster (verify with
+# `kubectl get resourcequota,limitrange -n podinfo -n ratlab-demo`). Trivy
+# evaluates each manifest file as an independent document, so it does not
+# associate a policy declared in one file with workloads declared in another and
+# reports the check against every manifest when a ResourceQuota/LimitRange is
+# present in the tree (verified 2026-11-08). Infrastructure namespaces
+# (flux-system, envoy-gateway-system, monitoring, trivy-system, kube-system) are
+# intentionally left without quotas: their controllers size their own pods and a
+# quota would break Helm upgrades. See docs/adr/0010-network-policies.md.
+KSV-0039
+KSV-0040

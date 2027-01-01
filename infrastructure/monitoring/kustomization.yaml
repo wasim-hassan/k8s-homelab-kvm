@@ -7,4 +7,5 @@ resources:
   - secret.sops.yaml
   - grafana-httproute.yaml
   - referencegrant.yaml
+  - networkpolicy.yaml
   - dashboards/trivy-operator-dashboard.yaml

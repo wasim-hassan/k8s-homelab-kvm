@@ -4,10 +4,12 @@ Forward plan for the homelab, phase by phase, with the decision points that bloc
 each phase. This is also the resume point for a new session: read the
 [Resume checklist](#resume-checklist) at the bottom.
 
-- **Last updated:** 2026-10-25
-- **Last verified:** 2026-10-25
-- **Status:** all planned phases (0 through 8) are complete. The current focus is
-  maintenance and the deferred, stretch items (Talos, storage, backup).
+- **Last updated:** 2026-11-08
+- **Last verified:** 2026-11-08
+- **Status:** all planned phases (0 through 8) are complete, plus post-phase
+  hardening (NetworkPolicies, namespace quotas) and an operations path (backups,
+  restore, upgrades). The current focus is maintenance and the deferred stretch
+  items (Talos, storage).
 - **Built:** the substrate (KVM/libvirt, VMs), the k3s cluster, the operator
   workspace and k9s, GitOps (Flux CD, SOPS/age, Envoy Gateway, the `podinfo`
   workload), the provisioning scripts, observability (`kube-prometheus-stack`),
@@ -23,7 +25,7 @@ each phase. This is also the resume point for a new session: read the
   (Trivy Operator) **done** 2026-10-16 ([ADR-0008](adr/0008-trivy-operator.md));
   Phase 8 (CI/CD + image automation) **done** 2026-10-16
   ([ADR-0009](adr/0009-ci-cd-image-automation.md)).
-- **Remaining:** the deferred/stretch items (Talos, storage, backup).
+- **Remaining:** the deferred/stretch items (Talos, storage).
 
 ## Status — all planned phases complete
 
@@ -47,10 +49,12 @@ forward plan is now the [stretch items](#stretch-later).
 | 4 | CNI migration → Cilium (+ Hubble) | 💤 skip for now | Decision 1 → **skip Cilium** |
 | 5 | IaC — kept as scripts; **Ansible dropped, Terraform deferred** ([ADR-0005](adr/0005-no-ansible-node-config.md)) | ➖ re-scoped | — |
 | 6 | Observability stack (Prometheus + Grafana; Alertmanager off) | ✅ done | — |
-| 7 | Security hardening (RBAC, PSS, secrets hygiene; NetworkPolicy deferred) | ✅ done | — (NetworkPolicy → Phase 4) |
+| 7 | Security hardening (RBAC, PSS, secrets hygiene; NetworkPolicy added later in 9) | ✅ done | — |
 | 7b | Continuous security scanning (Trivy Operator + Grafana dashboard) | ✅ done | — |
 | 8 | CI/CD + image automation | ✅ done | — |
-| — | Stretch: Talos, storage (Longhorn), backup (Velero) | 💤 later | — |
+| 9 | Hardening follow-up — NetworkPolicies + namespace quotas ([ADR-0010](adr/0010-network-policies.md)) | ✅ done | — |
+| 10 | Operations — backups, restore, upgrades ([ADR-0011](adr/0011-backup-restore.md)) | ✅ done | — |
+| — | Stretch: Talos, storage (Longhorn) | 💤 later | — |
 
 ---
 
@@ -145,8 +149,8 @@ tool that has no job at this scale.
   (idempotent, verified). *Not* converted to Ansible.
 - **Terraform (libvirt)** → **deferred**: the VMs are created by the external
   `~/Sync/Repos/kvm-vm-provisioner`, which this project must not modify, so a
-  rewrite is a redundant "alternative path" rather than a gain. `terraform/`
-  keeps only [`libvirt-k8s-net.xml`](../terraform/libvirt-k8s-net.xml) as
+  rewrite is a redundant "alternative path" rather than a gain. `libvirt/`
+  keeps only [`k8s-net.xml`](../libvirt/k8s-net.xml) as
   reference.
 - **Long-term replacement** → **Talos** (immutable OS) removes the node-config
   layer entirely. Tracked as a stretch goal.
@@ -193,8 +197,12 @@ ship with the chart.
 - **RBAC:** least-privilege ServiceAccounts; no cluster-admin for workloads —
   `podinfo` has a dedicated SA with automount disabled and no bindings; all
   cluster-admin holders are required Flux/Gateway/system components.
-- **NetworkPolicy:** pod-to-pod segmentation (needs a policy-capable CNI → after
-  Phase 4). **Still deferred.**
+- **NetworkPolicy:** pod-to-pod segmentation via default-deny ingress + explicit
+  allow lists, using k3s's built-in NetworkPolicy controller. **Done 2026-11-08**
+  ([runbook 10](runbooks/10-network-policies.md), [ADR-0010](adr/0010-network-policies.md)).
+  The earlier "needs a policy-capable CNI → after Phase 4" note was wrong: k3s
+  enforces `networking.k8s.io/v1` policies unless started with
+  `--disable-network-policy`.
 - **Pod Security Standards:** `restricted` enforced on `podinfo`,
   `envoy-gateway-system`, `flux-system`; `privileged` (+ baseline warn/audit) on
   `monitoring` for the node-exporter exception. Non-root, read-only root FS on
@@ -255,12 +263,45 @@ scanning — and provide the requested "trivy web UI" without adding a bespoke a
 
 ---
 
+## Post-phase hardening (2026-11-08)
+
+Two operational gaps were closed after the planned phases, without adding a new
+component:
+
+- **NetworkPolicies + namespace quotas** — default-deny ingress with explicit
+  allow lists in `podinfo`, `ratlab-demo`, `monitoring` and `trivy-system`;
+  `ResourceQuota`/`LimitRange` in both app namespaces. Uses the NetworkPolicy
+  controller k3s already runs; Cilium is still not needed. Verified: public
+  routes unchanged, 16/16 Prometheus targets up, direct cross-namespace pod
+  access refused. See [runbook 10](runbooks/10-network-policies.md),
+  [ADR-0010](adr/0010-network-policies.md).
+- **Backups, restore, upgrades** — `scripts/50-backup.sh` snapshots the SQLite
+  datastore online (integrity-checked), archives `local-path` PV data, and
+  records a manifest; a systemd user timer schedules it daily. Restore paths and
+  the k3s/chart upgrade procedure are in
+  [runbook 11](runbooks/11-backup-restore-upgrade.md),
+  [ADR-0011](adr/0011-backup-restore.md). The backup now also carries the k3s
+  server identity (`token`, `tls`, `cred`) — required to decrypt a restored
+  datastore.
+- **Host migration** — `scripts/90-export-migration.sh` builds a light,
+  GPG-encrypted bundle (repo working tree, fresh backup, server identity,
+  secrets, host config, VM XML) and `scripts/91-import-migration.sh` restores it
+  on the new Fedora host. VMs are re-provisioned and the datastore is restored;
+  see [runbook 12](runbooks/12-migrate-host.md).
+
+---
+
 ## Stretch (later)
 
 - **Talos Linux** as the node OS (immutable, API-driven). Requires x86-64-v2+,
   already satisfied — see [ADR-0002](adr/0002-implicit-cpu-model.md).
 - **Persistent storage:** Longhorn or tune `local-path-provisioner`.
-- **Backup:** Velero for cluster/volume backup; etcd snapshots (k3s).
+- **TLS for the `.local` routes:** cert-manager with a local CA (today the routes
+  are plain HTTP by design on the isolated lab network).
+- **Admission policy:** Kyverno or OPA Gatekeeper for signature/provenance and
+  policy enforcement at admission time (Trivy Operator scans after the fact).
+- **Off-host backups:** copy `~/backups/k8s-homelab/` to external storage (the
+  on-demand backup and restore path are done — [ADR-0011](adr/0011-backup-restore.md)).
 - **Tooling evaluation:** a surveyed radar of candidate tools (IaC, GitOps,
   service mesh, policy, appsec, observability, chaos, autoscaling) with FOSS
   license, footprint, and verdicts — see
@@ -321,8 +362,9 @@ To pick this up in a new session:
 8. **Phase 7 done** (2026-10-15): trivy v0.75.0 pinned + checksum-verified,
    podinfo hardened + dedicated SA, PSS enforced on `podinfo`/`envoy-gateway-system`/
    `flux-system` (`restricted`) and `monitoring` (`privileged`, node-exporter
-   exception), secrets-hygiene audit clean. NetworkPolicy is deferred until
-   Phase 4 (Cilium). See [runbook 08](runbooks/08-security-hardening.md),
+   exception), secrets-hygiene audit clean. NetworkPolicy was still pending at
+   this point and is now done — see item 11.
+   See [runbook 08](runbooks/08-security-hardening.md),
    [ADR-0007](adr/0007-security-hardening.md).
 9. **Phase 7b done** (2026-10-16): **Trivy Operator** (chart 0.37.0) in
    `trivy-system` for continuous image/config/secret/RBAC scanning, results in a
@@ -338,6 +380,17 @@ To pick this up in a new session:
     `Running` on `0.1.3`. See
     [ADR-0009](adr/0009-ci-cd-image-automation.md),
     [runbook 09](runbooks/09-ci-cd-image-automation.md).
+11. **NetworkPolicies + quotas done** (2026-11-08): default-deny ingress with
+    explicit allows in `podinfo`, `ratlab-demo`, `monitoring`, `trivy-system`;
+    `ResourceQuota`/`LimitRange` in the app namespaces. Enforced by k3s's
+    built-in controller — no CNI change. Verified 16/16 scrape targets and all
+    public routes. See [runbook 10](runbooks/10-network-policies.md),
+    [ADR-0010](adr/0010-network-policies.md).
+12. **Backup/restore/upgrade path done** (2026-11-08): `scripts/50-backup.sh`
+    (online SQLite snapshot + PV archive + manifest), daily systemd timer,
+    restore paths and k3s/chart upgrade procedure. See
+    [runbook 11](runbooks/11-backup-restore-upgrade.md),
+    [ADR-0011](adr/0011-backup-restore.md).
 
 ---
 

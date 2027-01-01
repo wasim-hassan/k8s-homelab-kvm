@@ -5,6 +5,8 @@ resources:
   - serviceaccount.yaml
   - referencegrant.yaml
   - secret.sops.yaml
+  - resourcequota.yaml
+  - networkpolicy.yaml
   - deployment.yaml
   - service.yaml
   - httproute.yaml

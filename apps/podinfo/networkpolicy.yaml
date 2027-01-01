@@ -1,0 +1,49 @@
+# Ingress isolation for the podinfo namespace.
+#
+# k3s ships a NetworkPolicy controller (kube-router) and it is enabled unless
+# the server/agent is started with --disable-network-policy. This cluster does
+# not pass that flag, so NetworkPolicies are enforced. See ADR-0010.
+#
+# Default deny first, then allow exactly the traffic the app needs:
+#   - Envoy Gateway (north/south) to the app port
+#   - Prometheus (in monitoring) to the app port, for metrics scraping
+#
+# Egress is intentionally left unrestricted: this namespace has no egress
+# requirements today, and an egress default-deny would add DNS and image-pull
+# failure modes for no practical gain on a two-node lab.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: podinfo
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: podinfo
+spec:
+  podSelector:
+    matchLabels:
+      app: podinfo
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 9898
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9898

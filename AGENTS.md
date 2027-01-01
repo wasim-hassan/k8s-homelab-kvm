@@ -13,7 +13,7 @@ change is verified and documented.
 |---|---|
 | [`docs/roadmap.md`](docs/roadmap.md) | phases, **open decisions**, next actions |
 | [`docs/system-inventory.md`](docs/system-inventory.md) | verified host/cluster/workspace state |
-| [`docs/runbooks/`](docs/runbooks) | do-this procedures (01 install, 02 workspace, 03 session, 04 k9s, 05 GitOps/Flux, 06 observability, 07 Flux Web UI, 08 security hardening, 09 CI/CD + image automation) |
+| [`docs/runbooks/`](docs/runbooks) | do-this procedures (01 install, 02 workspace, 03 session, 04 k9s, 05 GitOps/Flux, 06 observability, 07 Flux Web UI, 08 security hardening, 09 CI/CD + image automation, 10 NetworkPolicies, 11 backup/restore/upgrade, 12 host migration) |
 | [`docs/adr/`](docs/adr) | *why* each decision was made |
 | [`docs/troubleshooting-log.md`](docs/troubleshooting-log.md) | every real failure: symptom → cause → fix → lesson |
 
@@ -73,8 +73,15 @@ Authoritative, verified values live in
 - Security: single scanner (**Trivy** CLI, Phase 7) plus continuous **in-cluster**
   scanning via the **Trivy Operator** (chart `0.37.0`) with a Grafana dashboard;
   PSS `restricted` on app/infra namespaces (`monitoring` only is `privileged`,
-  for node-exporter). See [ADR-0007](docs/adr/0007-security-hardening.md),
-  [ADR-0008](docs/adr/0008-trivy-operator.md)
+  for node-exporter). **NetworkPolicies** (default-deny ingress + allow lists)
+  and `ResourceQuota`/`LimitRange` in the workload namespaces. See
+  [ADR-0007](docs/adr/0007-security-hardening.md),
+  [ADR-0008](docs/adr/0008-trivy-operator.md),
+  [ADR-0010](docs/adr/0010-network-policies.md)
+- Ops: k3s uses **SQLite** (not etcd); `scripts/50-backup.sh` takes an online
+  datastore snapshot + PV archive, with restore and upgrade procedures. See
+  [ADR-0011](docs/adr/0011-backup-restore.md),
+  [runbook 11](docs/runbooks/11-backup-restore-upgrade.md)
 - CI/CD: **GitHub Actions → GHCR** builds the `ratlab-demo` image (trivy + SBOM +
   provenance); **Flux image automation** writes new tags back to git. See
   [ADR-0009](docs/adr/0009-ci-cd-image-automation.md),

@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up k8s-homelab-kvm cluster state
+Documentation=file:%h/Sync/Repos/k8s-homelab-kvm/docs/runbooks/11-backup-restore-upgrade.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Sync/Repos/k8s-homelab-kvm
+ExecStart=%h/Sync/Repos/k8s-homelab-kvm/scripts/50-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

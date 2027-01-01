@@ -190,7 +190,8 @@ The reservations existed but with **no MAC address**.
 <host mac='52:54:00:aa:bb:cc' name='testnode' ip='192.168.251.10'/>
 ```
 
-**Fix:** Use `mac=` in `terraform/libvirt-k8s-net.xml`.
+**Fix:** Use `mac=` in `libvirt/k8s-net.xml` (the file was later renamed from
+`terraform/libvirt-k8s-net.xml`).
 
 **Verify:**
 
@@ -1241,3 +1242,66 @@ kubectl run dns --rm -it --image=busybox:1.36.1 --restart=Never -- \
 - **Root cause:** the image was built from `golang:1.23-alpine`; the Go runtime is compiled into the static binary, so the stale toolchain ships inside an otherwise `scratch` image.
 - **Fix:** merged the Dependabot bump to `golang:1.25-alpine`, then cut **`v0.1.4`**. Merging alone only produces `main`/`sha`/`latest` tags, which the semver `ImagePolicy` ignores; a **`vX.Y.Z` tag** is what triggers the image-automation loop. Result: `ImagePolicy` → `0.1.4`, Flux committed `d9e8ebd`, the pod rolled out, and the new report is **0 Critical / 0 High / 0 Medium**.
 - **Lesson:** rebuilding an image does not redeploy it. With semver-driven image automation, a fix only ships when you **cut a release tag**.
+
+## 2026-11-08 — `k3s etcd-snapshot` fails: this cluster has no etcd
+
+- **Context:** First attempt at a cluster backup used the documented k3s snapshot command.
+- **Symptom:**
+
+  ```text
+  $ sudo k3s etcd-snapshot save --name verify-test
+  level=fatal msg="Error: see server log for details: etcd datastore disabled"
+  ```
+
+  `/var/lib/rancher/k3s/server/db/` contained `state.db`, `state.db-wal`,
+  `state.db-shm` — and no `snapshots/` directory.
+- **Root cause:** k3s uses **SQLite** (kine) unless it is started with
+  `--cluster-init`. The `etcd-snapshot` subcommand and every `--etcd-snapshot-*`
+  flag apply only to embedded etcd.
+- **Fix:** back up SQLite instead: `sqlite3 state.db ".backup …"` (online backup
+  API), verify with `PRAGMA integrity_check`, then gzip. Installed `sqlite3`
+  3.45.1 on both nodes via `scripts/10-prepare-nodes.sh`; wrapped it in
+  `scripts/50-backup.sh`.
+- **Verify:**
+
+  ```bash
+  sudo sqlite3 /var/lib/rancher/k3s/server/db/state.db ".backup /tmp/state.db"
+  sudo sqlite3 /tmp/state.db "PRAGMA integrity_check;"   # ok
+  sudo sqlite3 /tmp/state.db "select count(*) from kine;" # 3099
+  ```
+
+- **Lesson:** backup instructions are datastore-specific. Check what
+  `/var/lib/rancher/k3s/server/db` contains before following an etcd guide.
+
+## 2026-11-08 — "NetworkPolicy needs Cilium" was an untested assumption
+
+- **Context:** Phase 7 deferred pod-to-pod segmentation to "after Phase 4
+  (Cilium)", which is skipped — so the cluster would never have had policies.
+- **Symptom:** no `NetworkPolicy` objects existed anywhere; adding one was
+  believed to be inert on Flannel.
+- **Root cause:** k3s ships a NetworkPolicy controller (kube-router
+  implementation) enabled **by default**. It is disabled only by
+  `--disable-network-policy`, and this cluster's systemd unit never sets it.
+- **Fix:** added default-deny ingress + allow lists ([runbook 10](runbooks/10-network-policies.md),
+  [ADR-0010](adr/0010-network-policies.md)).
+- **Verify:** a `busybox` pod in `default` was refused on the app pod IPs
+  (`wget: can't connect … Connection refused`) while the same ports returned
+  `200` through Envoy Gateway; Prometheus stayed at **16/16** targets `up`.
+- **Lesson:** verify a platform capability before deferring work around it. The
+  cost of the assumption here was an entire security control marked "blocked".
+
+## 2026-11-08 — `tar` exit 1 while archiving the live Prometheus TSDB
+
+- **Context:** `scripts/50-backup.sh` archives `/var/lib/rancher/k3s/storage`.
+- **Symptom:** `tar: …/wal/00000049: file changed as we read it`, status 1,
+  which the script first reported as a failed archive.
+- **Root cause:** Prometheus writes its WAL continuously. GNU tar returns **1**
+  ("some files differ") when a file changes during the read — not a fatal error
+  (that is **2**).
+- **Fix:** treat tar status 0 and 1 as success when `gzip -t` also passes, and
+  warn that the TSDB archive is point-in-time-ish. Metrics are disposable.
+- **Verify:** archive extracts cleanly and `gzip -t` passes; restore procedure
+  in [runbook 11](runbooks/11-backup-restore-upgrade.md) only uses it when
+  historical metrics matter.
+- **Lesson:** distinguish "fatal" from "changed while reading" before treating a
+  backup as failed. Do not stop the world for disposable data.
