@@ -29,6 +29,7 @@ Step-by-step procedures, meant to be followed in order.
 | 10 | [NetworkPolicies](runbooks/10-network-policies.md) | Default-deny ingress, allow lists, enforcement checks |
 | 11 | [Backups, restore, upgrades](runbooks/11-backup-restore-upgrade.md) | Datastore/PV backups, restore paths, k3s and chart upgrades |
 | 12 | [Migrate to a new host](runbooks/12-migrate-host.md) | Bundle export/import, VM rebuild, datastore restore |
+| 13 | [Rebuild and destroy](runbooks/13-rebuild-and-destroy.md) | One-command fresh-host rebuild and full teardown |
 
 ## Architecture decision records
 
@@ -61,7 +62,7 @@ One short record per non-trivial decision.
 
 | Path | What it is |
 |---|---|
-| [`../scripts/`](../scripts) | Preflight, provisioning and backup scripts (`preflight`, `10-`, `20-`, `30-`, `40-`, `50-`) |
+| [`../scripts/`](../scripts) | Rebuild/destroy (`00-`), preflight, provisioning, verify and backup scripts (`10-`–`50-`) |
 | [`../inventory/nodes.yml`](../inventory/nodes.yml) | Node addresses, roles, resources |
 | [`../libvirt/`](../libvirt) | libvirt network XML (Terraform itself is deferred, see ADR-0005) |
 | [`../config/k9s/`](../config/k9s) | k9s config, hotkeys, gruvbox skin |
