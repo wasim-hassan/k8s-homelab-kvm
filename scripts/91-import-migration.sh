@@ -116,33 +116,39 @@ import_host() {
   sudo systemctl enable --now tlp >/dev/null 2>&1 && success "TLP enabled" || warn "TLP not enabled"
 
   section "Secrets"
-  install -d -m 700 "$HOME/.ssh" "$HOME/.config/sops/age" "$HOME/.kube"
+  install -d -m 700 "$REPO_DIR/.local/ssh" "$REPO_DIR/.local/sops/age" "$REPO_DIR/.local/kube"
   # The devcontainer bind-mounts these paths; they must exist even if empty.
-  mkdir -p "$HOME/.config/nvim" "$HOME/.cache/k3s-homelab"
-  install -m 600 "$BUNDLE_DIR/secrets/age-keys.txt" "$HOME/.config/sops/age/keys.txt" \
+  mkdir -p "$HOME/.config/nvim" "$REPO_DIR/.local/cache/k3s-homelab"
+  install -m 600 "$BUNDLE_DIR/secrets/age-keys.txt" "$REPO_DIR/.local/sops/age/keys.txt" \
     && success "SOPS age key"
-  install -m 600 "$BUNDLE_DIR/secrets/k8s-homelab-kvm" "$HOME/.ssh/k8s-homelab-kvm" \
+  install -m 600 "$BUNDLE_DIR/secrets/k8s-homelab-kvm" "$REPO_DIR/.local/ssh/k8s-homelab-kvm" \
     && success "node SSH key"
-  install -m 644 "$BUNDLE_DIR/secrets/k8s-homelab-kvm.pub" "$HOME/.ssh/k8s-homelab-kvm.pub" \
+  install -m 644 "$BUNDLE_DIR/secrets/k8s-homelab-kvm.pub" "$REPO_DIR/.local/ssh/k8s-homelab-kvm.pub" \
     && success "node SSH public key"
-  install -m 600 "$BUNDLE_DIR/secrets/kubeconfig" "$HOME/.kube/config" \
+  install -m 600 "$BUNDLE_DIR/secrets/kubeconfig" "$REPO_DIR/.local/kube/config" \
     && success "kubeconfig (valid only if the server TLS was restored)"
 
   section "SSH config and /etc/hosts"
-  if ! grep -q "IdentityFile ~/.ssh/k8s-homelab-kvm" "$HOME/.ssh/config" 2>/dev/null; then
-    cat >> "$HOME/.ssh/config" <<'EOF'
-
-# ── k8s-homelab-kvm ──
-Host k8s-cp-01 k8s-worker-01
+  cat > "$REPO_DIR/.local/ssh/config" <<'EOF'
+Host k8s-cp-01
+    HostName 192.168.123.11
     User ratlab
-    IdentityFile ~/.ssh/k8s-homelab-kvm
+    IdentityFile ~/Sync/Repos/k8s-homelab-kvm/.local/ssh/k8s-homelab-kvm
     IdentitiesOnly yes
-    ServerAliveInterval 30
-    StrictHostKeyChecking accept-new
+
+Host k8s-worker-01
+    HostName 192.168.123.12
+    User ratlab
+    IdentityFile ~/Sync/Repos/k8s-homelab-kvm/.local/ssh/k8s-homelab-kvm
+    IdentitiesOnly yes
 EOF
-    success "SSH config block added"
+  chmod 600 "$REPO_DIR/.local/ssh/config"
+  if ! grep -q "Sync/Repos/k8s-homelab-kvm/.local/ssh/config" "$HOME/.ssh/config" 2>/dev/null; then
+    { printf 'Include %%s\n' "$REPO_DIR/.local/ssh/config"; cat "$HOME/.ssh/config" 2>/dev/null; } > "$HOME/.ssh/config.tmp" \
+      && mv "$HOME/.ssh/config.tmp" "$HOME/.ssh/config"
+    success "SSH config included from repo .local/ssh/config"
   else
-    info "SSH config block already present"
+    info "SSH config include already present"
   fi
 
   if [[ -f "$BUNDLE_DIR/host/hosts.snippet" ]]; then
@@ -174,7 +180,7 @@ EOF
   sudo virsh net-start k8s >/dev/null 2>&1 || true
   sudo virsh net-autostart k8s >/dev/null 2>&1 && success "network k8s active + autostart"
 
-  mkdir -p "$HOME/Documents/kvm-iso/cloudinit-vms"
+  mkdir -p "$REPO_DIR/.local/vms"
   # qemu must be able to traverse $HOME to reach images stored there.
   if command -v setfacl >/dev/null 2>&1; then
     setfacl -m u:qemu:x "$HOME" 2>/dev/null && success "qemu execute ACL on $HOME"

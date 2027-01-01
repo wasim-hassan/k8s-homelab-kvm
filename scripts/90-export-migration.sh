@@ -214,7 +214,7 @@ section "Preconditions"
 
 REPO_DIR_SRC="$REPO_DIR"
 PROVISIONER_DIR="$HOME/Sync/Repos/kvm-vm-provisioner"
-LATEST_BACKUP=$(find "$HOME/backups/k8s-homelab" -mindepth 1 -maxdepth 1 -type d 2>/dev/null \
+LATEST_BACKUP=$(find "$REPO_DIR/.local/backups/k8s-homelab" -mindepth 1 -maxdepth 1 -type d 2>/dev/null \
   | sort \
   | while read -r d; do [[ -f "$d/k3s-state.db.gz" && -f "$d/k3s-server-state.tar.gz" ]] && echo "$d"; done \
   | tail -1)
@@ -274,7 +274,7 @@ cat > "$STAGING/vms/pool-cloudinit-vms.xml" <<EOF
 <pool type='dir'>
   <name>cloudinit-vms</name>
   <target>
-    <path>$HOME/Documents/kvm-iso/cloudinit-vms</path>
+    <path>$REPO_DIR/.local/vms</path>
   </target>
 </pool>
 EOF
@@ -332,10 +332,10 @@ copy_secret() {
     warn "missing: $src"
   fi
 }
-copy_secret "$HOME/.config/sops/age/keys.txt" "age-keys.txt"
-copy_secret "$HOME/.ssh/k8s-homelab-kvm" "k8s-homelab-kvm"
-copy_secret "$HOME/.ssh/k8s-homelab-kvm.pub" "k8s-homelab-kvm.pub"
-copy_secret "$HOME/.kube/config" "kubeconfig"
+copy_secret "$REPO_DIR/.local/sops/age/keys.txt" "age-keys.txt"
+copy_secret "$REPO_DIR/.local/ssh/k8s-homelab-kvm" "k8s-homelab-kvm"
+copy_secret "$REPO_DIR/.local/ssh/k8s-homelab-kvm.pub" "k8s-homelab-kvm.pub"
+copy_secret "$REPO_DIR/.local/kube/config" "kubeconfig"
 
 # ═══════════════════════════════════════════════════════════════
 # STEP 8: TOOLS + CACHE

@@ -163,7 +163,7 @@ module_present() {
 # stall from inside the VMs. Downloading once on the host, verifying it, and
 # pushing it over the local libvirt bridge is both faster and checked.
 
-K3S_CACHE_DIR="${K3S_CACHE_DIR:-$HOME/.cache/k3s-homelab}"
+K3S_CACHE_DIR="${K3S_CACHE_DIR:-$REPO_DIR/.local/cache/k3s-homelab}"
 
 k3s_release_base() {
   # The '+' in the version must be percent-encoded for the release URL.

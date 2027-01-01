@@ -41,7 +41,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
-BACKUP_ROOT="${BACKUP_ROOT:-$HOME/backups/k8s-homelab}"
+BACKUP_ROOT="${BACKUP_ROOT:-$REPO_DIR/.local/backups/k8s-homelab}"
 KEEP=7
 WITH_AGE_KEY=0
 
@@ -215,12 +215,12 @@ fi
 
 section "SOPS age key"
 if [[ $WITH_AGE_KEY -eq 1 ]]; then
-  if [[ -f "$HOME/.config/sops/age/keys.txt" ]]; then
-    install -m 600 "$HOME/.config/sops/age/keys.txt" "$DEST/age-keys.txt"
+  if [[ -f "$REPO_DIR/.local/sops/age/keys.txt" ]]; then
+    install -m 600 "$REPO_DIR/.local/sops/age/keys.txt" "$DEST/age-keys.txt"
     warn "age private key copied into the backup — store this backup encrypted"
     success "age key included (age-keys.txt, mode 600)"
   else
-    bad "age key not found at ~/.config/sops/age/keys.txt"
+    bad "age key not found at .local/sops/age/keys.txt"
   fi
 else
   info "age key NOT included (pass --with-age-key to include it)"

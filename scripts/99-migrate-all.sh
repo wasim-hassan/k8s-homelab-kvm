@@ -270,14 +270,14 @@ create_vm() {
     image="$IMAGE_PATH"
     [[ -f "$image" ]] || { bad "image not found: $image"; return 1; }
   else
-    image="$HOME/Documents/kvm-iso/cloudinit-vms/ubuntu-24.04-server-cloudimg-amd64.img"
+    image="$REPO_DIR/.local/vms/ubuntu-24.04-server-cloudimg-amd64.img"
     if [[ ! -f "$image" ]]; then
       mkdir -p "$(dirname "$image")"
       download_image "$image" || return 1
     fi
   fi
 
-  disk="$HOME/Documents/kvm-iso/cloudinit-vms/$node.qcow2"
+  disk="$REPO_DIR/.local/vms/$node.qcow2"
   if [[ ! -f "$disk" ]]; then
     info "creating $node disk (${disk_gb}G)"
     cp "$image" "$disk" || return 1
@@ -285,7 +285,7 @@ create_vm() {
   fi
 
   seed_dir=$(mktemp -d)
-  seed_iso="$HOME/Documents/kvm-iso/cloudinit-vms/$node-seed.iso"
+  seed_iso="$REPO_DIR/.local/vms/$node-seed.iso"
   cat > "$seed_dir/meta-data" <<EOF
 instance-id: $node-$(date +%s)
 local-hostname: $node
@@ -432,9 +432,9 @@ REMOTE
   "$TARGET_REPO/scripts/91-import-migration.sh" "${cargs[@]}" || return 1
 
   ssh_node "$cp_node" 'sudo -n cat /etc/rancher/k3s/k3s.yaml' \
-    | sed "s/127\.0\.0\.1/$cp_ip/" > "$HOME/.kube/config"
-  chmod 600 "$HOME/.kube/config"
-  success "host kubeconfig written to ~/.kube/config"
+    | sed "s/127\.0\.0\.1/$cp_ip/" > "$REPO_DIR/.local/kube/config"
+  chmod 600 "$REPO_DIR/.local/kube/config"
+  success "host kubeconfig written to .local/kube/config"
 
   wait_api || { bad "API did not come back after the restore"; return 1; }
   success "restored API is ready"

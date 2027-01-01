@@ -41,15 +41,16 @@ else
   error "kubectl not found on PATH"
 fi
 
-if [[ -f "$HOME/.kube/config" ]]; then
-  perms=$(stat -c '%a' "$HOME/.kube/config")
+KC_PATH="${KUBECONFIG:-$REPO_DIR/.local/kube/config}"
+if [[ -f "$KC_PATH" ]]; then
+  perms=$(stat -c '%a' "$KC_PATH")
   if [[ "$perms" == "600" ]]; then
-    success "$HOME/.kube/config exists, mode 600"
+    success "$KC_PATH exists, mode 600"
   else
-    error "$HOME/.kube/config mode is $perms — should be 600 (it is a cluster-admin credential)"
+    error "$KC_PATH mode is $perms — should be 600 (it is a cluster-admin credential)"
   fi
 else
-  error "$HOME/.kube/config missing — run ./scripts/20-install-k3s-server.sh"
+  error "$KC_PATH missing — run ./scripts/20-install-k3s-server.sh"
 fi
 
 # ═══════════════════════════════════════════════════════════════

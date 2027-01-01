@@ -13,3 +13,6 @@ keys.txt
 
 # private agent context (loaded via opencode.json, never committed)
 AGENTS.local.md
+
+# self-contained homelab local state (VM disks, keys, kubeconfig, cache, backups)
+.local/

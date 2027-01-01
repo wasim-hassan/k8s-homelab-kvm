@@ -2,7 +2,7 @@
 #
 # Secret manifests are encrypted to an age recipient so only ciphertext is
 # committed. The matching PRIVATE key is NEVER in git:
-#   - host + workspace: ~/.config/sops/age/keys.txt
+#   - host + workspace: .local/sops/age/keys.txt (mounted as ~/.config/sops/age/keys.txt in the workspace)
 #   - in-cluster:       Secret `sops-age` in the `flux-system` namespace
 #                       (key: age.agekey) for Flux's decryption.
 #

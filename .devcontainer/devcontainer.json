@@ -17,11 +17,11 @@
   ],
 
   "mounts": [
-    "source=${localEnv:HOME}/.kube,target=/home/dev/.kube,type=bind",
-    "source=${localEnv:HOME}/.ssh/k8s-homelab-kvm,target=/home/dev/.ssh/k8s-homelab-kvm,type=bind,readonly",
-    "source=${localEnv:HOME}/.cache/k3s-homelab,target=/home/dev/.cache/k3s-homelab,type=bind,readonly",
+    "source=${localWorkspaceFolder}/.local/kube,target=/home/dev/.kube,type=bind",
+    "source=${localWorkspaceFolder}/.local/ssh/k8s-homelab-kvm,target=/home/dev/.ssh/k8s-homelab-kvm,type=bind,readonly",
+    "source=${localWorkspaceFolder}/.local/cache/k3s-homelab,target=/home/dev/.cache/k3s-homelab,type=bind,readonly",
     "source=${localEnv:HOME}/.config/nvim,target=/home/dev/.config/nvim,type=bind",
-    "source=${localEnv:HOME}/.config/sops,target=/home/dev/.config/sops,type=bind",
+    "source=${localWorkspaceFolder}/.local/sops,target=/home/dev/.config/sops,type=bind",
     "source=${localWorkspaceFolder}/config/k9s,target=/home/dev/.config/k9s,type=bind"
   ],
 

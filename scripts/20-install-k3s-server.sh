@@ -136,10 +136,10 @@ fi
 # STEP 4: KUBECONFIG
 # ═══════════════════════════════════════════════════════════════
 section "kubeconfig"
-mkdir -p "$HOME/.kube"
-chmod 700 "$HOME/.kube"
+mkdir -p "$REPO_DIR/.local/kube"
+chmod 700 "$REPO_DIR/.local/kube"
 
-KUBECONFIG_PATH="$HOME/.kube/config"
+KUBECONFIG_PATH="$REPO_DIR/.local/kube/config"
 
 if [[ -f "$KUBECONFIG_PATH" ]]; then
   backup="$KUBECONFIG_PATH.bak.$(date +%Y%m%d-%H%M%S)"
