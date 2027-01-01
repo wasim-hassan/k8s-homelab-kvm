@@ -17,6 +17,5 @@ AGENTS.local.md
 # self-contained homelab local state (VM disks, keys, kubeconfig, cache, backups)
 .local/
 
-# OpenCode session archive (contains transcript/secrets; local only)
-.opencode/session.json.gz
-.opencode/.session.json.gz.*
+# OpenCode session handoff + archive (local only)
+.opencode/
