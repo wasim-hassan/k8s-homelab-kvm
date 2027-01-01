@@ -140,6 +140,17 @@ MACs, prepares the nodes, builds the Devpod workspace, installs k3s, restores
 the SOPS/Flux secrets, bootstraps Flux from GitHub, and verifies the cluster.
 Use `--dry-run` to print the phases without changing anything.
 
+To tear the cluster down again (Devpod workspace, both VMs/disks, `k8s`
+network, repo kubeconfig, lab `/etc/hosts` entries), run:
+
+```bash
+./scripts/00-destroy-homelab.sh --dry-run   # preview
+./scripts/00-destroy-homelab.sh             # confirm, then destroy
+```
+
+It preserves `.local/sops`, `.local/ssh`, cloud images, k3s cache and backups,
+so `./scripts/00-rebuild-homelab.sh` can rebuild immediately afterwards.
+
 New here? Read the [documentation index](docs/README.md), then
 [`docs/system-inventory.md`](docs/system-inventory.md) for exactly what exists
 right now.
