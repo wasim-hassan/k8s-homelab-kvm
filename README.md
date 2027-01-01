@@ -123,6 +123,23 @@ Prerequisites: a Fedora host with KVM/libvirt, Podman, and Devpod installed.
 4. Take a first backup before changing anything: `./scripts/50-backup.sh`
    ([runbook 11](docs/runbooks/11-backup-restore-upgrade.md)).
 
+### Rebuild on a fresh host
+
+KVM/libvirt, Podman, and the `kvm`/`vm` shell helpers (from `~/0`) are
+prerequisites. Copy the whole repo directory — including the gitignored
+`.local/` keys and SOPS age key — to the new machine at the same path
+(`~/Sync/Repos/k8s-homelab-kvm`), then run:
+
+```bash
+cd ~/Sync/Repos/k8s-homelab-kvm
+./scripts/00-rebuild-homelab.sh
+```
+
+It creates the `k8s` libvirt network, provisions both Ubuntu VMs with pinned
+MACs, prepares the nodes, builds the Devpod workspace, installs k3s, restores
+the SOPS/Flux secrets, bootstraps Flux from GitHub, and verifies the cluster.
+Use `--dry-run` to print the phases without changing anything.
+
 New here? Read the [documentation index](docs/README.md), then
 [`docs/system-inventory.md`](docs/system-inventory.md) for exactly what exists
 right now.
